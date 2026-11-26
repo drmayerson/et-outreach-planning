@@ -447,7 +447,8 @@ input.search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0
 .scroll-list { max-height: 460px; overflow-y: auto; padding-right: 4px; }
 .hint .ic { width: 14px; height: 14px; vertical-align: -2px; }
 
-.quickadd { position: relative; margin-top: 6px; }
+.quickadd { margin-top: 6px; }
+.qa-row { position: relative; }
 .quickadd input.add { margin-top: 0; padding-right: 108px; }
 .qa-opts { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; }
 .qa-btn {
@@ -464,7 +465,14 @@ input.search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0
 .qa-btn[data-qa="waiting"].set { background: var(--wait-soft); color: var(--wait); }
 .qa-date input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; border: 0; padding: 0; pointer-events: none; }
 .qa-date-text:empty { display: none; }
-.quickadd:has(.qa-date.set) input.add, .quickadd:has(.qa-btn.u-dringend) input.add { padding-right: 170px; }
+.quickadd.has-draft input.add { padding-right: 136px; }
+.quickadd:has(.qa-date.set) input.add, .quickadd:has(.qa-btn.u-dringend) input.add { padding-right: 200px; }
+.qa-clear .ic { width: 14px; height: 14px; }
+.qa-wait-text {
+  width: 100%; margin-top: 4px; font: inherit; font-size: 0.85rem; padding: 5px 10px; border-radius: 8px;
+  border: 1px solid var(--wait); background: var(--wait-soft); color: var(--text);
+}
+.qa-wait-text:focus { outline: none; box-shadow: 0 0 0 3px var(--wait-soft); }
 
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { position: relative; cursor: pointer; }
@@ -493,3 +501,8 @@ input.search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0
 .pick-row.new { color: var(--accent); border: 1px dashed var(--border); align-items: center; margin-bottom: 4px; }
 .pick-row.new .ic { width: 16px; height: 16px; }
 .dlg-body .search { max-width: none; margin: 4px 0 0; }
+
+/* ---------- version 1.3 ---------- */
+.event.past { background: var(--surface-2); opacity: 0.75; }
+.event.past .event-date { color: var(--muted); }
+.panel.info .muted-link { display: block; color: var(--muted); font-size: 0.82rem; }

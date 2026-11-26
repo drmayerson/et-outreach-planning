@@ -44,27 +44,78 @@ export const colorOf = (p) => PROJECT_COLORS[S.projectColor(p)] || '';
 export const colorVar = (p) => (colorOf(p) ? ` style="--pc:${colorOf(p)}"` : '');
 
 /**
- * Quick-add field: type a title and press Enter. Three small buttons set urgency, deadline and "wachten op".
- * attrs: the data-add attributes that say where the to-do goes.
+ * Quick-add field: type a title and press Enter. Small buttons set urgency, deadline and "wachten op"
+ * (which opens a small field for what you are waiting for). Esc or × clears the draft.
+ * attrs: the data-add attributes that say where the to-do goes. key: identifies the row across redraws.
  */
-export function quickAdd(attrs, placeholder, focusKey) {
-  return `<div class="quickadd">
-    <input class="add" placeholder="${esc(placeholder)}" autocomplete="off" ${attrs} data-focus-key="${esc(focusKey)}">
-    <span class="qa-opts">
-      <button type="button" class="qa-btn" data-qa="urgency" data-value="" title="Urgentie (klik om te wisselen)" aria-label="Urgentie: geen">!</button>
-      <label class="qa-btn qa-date" title="Deadline">${icon('calendar')}<span class="qa-date-text"></span><input type="date" data-qa="date" aria-label="Deadline"></label>
-      <button type="button" class="qa-btn" data-qa="waiting" aria-pressed="false" title="Wachten op" aria-label="Wachten op">${icon('clock')}</button>
-    </span>
+export function quickAdd(attrs, placeholder, key) {
+  return `<div class="quickadd" data-qa-key="${esc(key)}">
+    <div class="qa-row">
+      <input class="add" placeholder="${esc(placeholder)}" autocomplete="off" ${attrs} data-qa="title">
+      <span class="qa-opts">
+        <button type="button" class="qa-btn qa-clear" data-qa="clear" title="Wissen (Esc)" aria-label="Wissen" hidden>${icon('x')}</button>
+        <button type="button" class="qa-btn" data-qa="urgency" data-value="" title="Urgentie (klik om te wisselen)" aria-label="Urgentie: geen">!</button>
+        <label class="qa-btn qa-date" title="Deadline">${icon('calendar')}<span class="qa-date-text"></span><input type="date" data-qa="date" aria-label="Deadline"></label>
+        <button type="button" class="qa-btn" data-qa="waiting" aria-pressed="false" title="Wachten op" aria-label="Wachten op">${icon('clock')}</button>
+      </span>
+    </div>
+    <input class="qa-wait-text" data-qa="waitingFor" placeholder="Waar wacht je op? (Enter om toe te voegen)" autocomplete="off" hidden>
   </div>`;
 }
-/** Options chosen in a quick-add row: {urgency, dueDate, status}. */
-export function quickAddOptions(input) {
-  const box = input.closest('.quickadd');
-  if (!box) return {};
+
+const URG_SHORT = { '': '!', dringend: 'Dringend', semi: 'Semi', lang: 'Lang' };
+export const URG_CYCLE = ['', 'dringend', 'semi', 'lang'];
+const qa = (box, role) => box.querySelector(`[data-qa="${role}"]`);
+
+/** Everything typed or chosen in a quick-add row. */
+export function readQuickAdd(box) {
   return {
-    urgency: box.querySelector('[data-qa="urgency"]').dataset.value || '',
-    dueDate: box.querySelector('[data-qa="date"]').value || '',
-    status: box.querySelector('[data-qa="waiting"]').getAttribute('aria-pressed') === 'true' ? 'waiting' : 'open',
+    title: qa(box, 'title').value,
+    urgency: qa(box, 'urgency').dataset.value || '',
+    dueDate: qa(box, 'date').value || '',
+    waiting: qa(box, 'waiting').getAttribute('aria-pressed') === 'true',
+    waitingFor: qa(box, 'waitingFor').value,
+  };
+}
+export const quickAddHasDraft = (st) => !!(st.title.trim() || st.urgency || st.dueDate || st.waiting || st.waitingFor.trim());
+
+/** Put a quick-add row in the given state (also used to restore a draft after a redraw). */
+export function setQuickAdd(box, st) {
+  qa(box, 'title').value = st.title;
+  const urg = qa(box, 'urgency');
+  urg.dataset.value = st.urgency;
+  urg.textContent = URG_SHORT[st.urgency] ?? '!';
+  urg.className = `qa-btn${st.urgency ? ` set u-${st.urgency}` : ''}`;
+  urg.setAttribute('aria-label', `Urgentie: ${st.urgency ? URGENCY[st.urgency] : 'geen'}`);
+  const date = qa(box, 'date');
+  date.value = st.dueDate;
+  const dateBox = date.closest('.qa-date');
+  dateBox.querySelector('.qa-date-text').textContent = st.dueDate ? fmtDate(st.dueDate) : '';
+  dateBox.classList.toggle('set', !!st.dueDate);
+  const wait = qa(box, 'waiting');
+  wait.setAttribute('aria-pressed', String(st.waiting));
+  wait.classList.toggle('set', st.waiting);
+  const waitText = qa(box, 'waitingFor');
+  waitText.value = st.waitingFor;
+  waitText.hidden = !st.waiting;
+  refreshQuickAdd(box);
+}
+export const resetQuickAdd = (box) => setQuickAdd(box, { title: '', urgency: '', dueDate: '', waiting: false, waitingFor: '' });
+/** Show the × button only when there is something to clear. */
+export function refreshQuickAdd(box) {
+  const has = quickAddHasDraft(readQuickAdd(box));
+  qa(box, 'clear').hidden = !has;
+  box.classList.toggle('has-draft', has);
+}
+
+/** Fields for a new to-do from a quick-add row. */
+export function quickAddOptions(box) {
+  const st = readQuickAdd(box);
+  return {
+    urgency: st.urgency,
+    dueDate: st.dueDate,
+    status: st.waiting ? 'waiting' : 'open',
+    waitingFor: st.waiting ? st.waitingFor.trim() : '',
   };
 }
 

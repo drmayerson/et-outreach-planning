@@ -57,3 +57,9 @@ new project to-dos go to the project's trekker(s), general to-dos of a project w
 quick-add with small buttons for urgency, deadline and "wachten op"; one "Notities" field per to-do;
 an "Alle to-do's" list on the home page; project to-do lists on the Lijsten page (drag between lists and projects);
 duplicating a date; the end-date picker opens at the start date; contacts are picked from a list.
+
+## Version 1.3
+
+Quick-add drafts survive the page's automatic refresh (they used to disappear when the refresh hit while you
+picked a date); Esc or × clears a draft; the "wachten op" button opens a small field for what you are waiting
+for. Dates of a project disappear once they have passed, with a link to show them again.

@@ -5,7 +5,8 @@ import { createAuth } from './auth.js';
 import { renderView, route, ui as viewUi } from './views.js';
 import {
   toast, openTodoDialog, openProjectDialog, openListDialog, openEventDialog, openContactDialog,
-  openLinkContactDialog, openTemplateDialog, openLinkDialog, quickAddOptions, URGENCY,
+  openLinkContactDialog, openTemplateDialog, openLinkDialog,
+  quickAddOptions, readQuickAdd, setQuickAdd, resetQuickAdd, refreshQuickAdd, quickAddHasDraft, URG_CYCLE,
 } from './ui.js';
 import { exportProjects } from './export.js';
 import { uid, esc, todayISO, mondayOf, addDays, fmtDate } from './util.js';
@@ -26,9 +27,17 @@ const TITLES = {
 
 function render() {
   if (!S.state.ready) return;
-  // keep focus and half-typed text in quick-add fields across re-renders
+  // Keep what was typed or chosen in quick-add rows (and which field had focus) across redraws:
+  // the page is redrawn on every change and every minute to show your colleague's edits.
   const active = document.activeElement;
-  const focusKey = app.contains(active) ? active?.dataset?.focusKey : null;
+  const drafts = new Map();
+  app.querySelectorAll('.quickadd').forEach((box) => {
+    const st = readQuickAdd(box);
+    if (quickAddHasDraft(st)) drafts.set(box.dataset.qaKey, st);
+  });
+  const activeBox = app.contains(active) ? active.closest('.quickadd') : null;
+  const focusQa = activeBox ? { key: activeBox.dataset.qaKey, role: active.dataset.qa } : null;
+  const focusKey = !activeBox && app.contains(active) ? active?.dataset?.focusKey : null;
   const typed = focusKey ? active.value : '';
 
   const r = route();
@@ -39,7 +48,15 @@ function render() {
   renderUserChip();
   mountSortables();
 
-  if (focusKey) {
+  const boxFor = (key) => app.querySelector(`.quickadd[data-qa-key="${CSS.escape(key)}"]`);
+  for (const [key, st] of drafts) {
+    const box = boxFor(key);
+    if (box) setQuickAdd(box, st);
+  }
+  if (focusQa) {
+    const box = boxFor(focusQa.key);
+    box?.querySelector(focusQa.role ? `[data-qa="${focusQa.role}"]` : 'input.add')?.focus();
+  } else if (focusKey) {
     const el = app.querySelector(`[data-focus-key="${CSS.escape(focusKey)}"]`);
     if (el) { el.value = typed; el.focus(); }
   }
@@ -166,10 +183,9 @@ function snooze(t) {
 
 const goProject = (id) => { location.hash = `#/project/${encodeURIComponent(id)}`; };
 
-const URG_CYCLE = ['', 'dringend', 'semi', 'lang'];
-const URG_SHORT = { '': '!', dringend: 'Dringend', semi: 'Semi', lang: 'Lang' };
-
 function handleQuickAddClick(e) {
+  const box = e.target.closest('.quickadd');
+  if (!box) return false;
   const dateBox = e.target.closest('.qa-date');
   if (dateBox) {
     const input = dateBox.querySelector('input');
@@ -177,21 +193,56 @@ function handleQuickAddClick(e) {
     try { input.showPicker(); } catch { input.focus(); }
     return true;
   }
-  const b = e.target.closest('[data-qa]');
-  if (!b) return false;
-  if (b.dataset.qa === 'urgency') {
-    const next = URG_CYCLE[(URG_CYCLE.indexOf(b.dataset.value || '') + 1) % URG_CYCLE.length];
-    b.dataset.value = next;
-    b.textContent = URG_SHORT[next];
-    b.className = `qa-btn${next ? ` set u-${next}` : ''}`;
-    b.setAttribute('aria-label', `Urgentie: ${next ? URGENCY[next] : 'geen'}`);
-  } else if (b.dataset.qa === 'waiting') {
-    const on = b.getAttribute('aria-pressed') !== 'true';
-    b.setAttribute('aria-pressed', String(on));
-    b.classList.toggle('set', on);
+  const b = e.target.closest('button[data-qa]');
+  if (!b) return true; // a click in one of the row's fields
+  const st = readQuickAdd(box);
+  if (b.dataset.qa === 'clear') {
+    resetQuickAdd(box);
+    box.querySelector('input.add').focus();
+    return true;
   }
-  b.closest('.quickadd').querySelector('input.add').focus();
+  if (b.dataset.qa === 'urgency') {
+    st.urgency = URG_CYCLE[(URG_CYCLE.indexOf(st.urgency) + 1) % URG_CYCLE.length];
+    setQuickAdd(box, st);
+    box.querySelector('input.add').focus();
+  } else if (b.dataset.qa === 'waiting') {
+    st.waiting = !st.waiting;
+    setQuickAdd(box, st);
+    box.querySelector(st.waiting ? '[data-qa="waitingFor"]' : 'input.add').focus();
+  }
   return true;
+}
+
+/** Create the to-do from a quick-add row (Enter in its title or "wachten op" field). */
+function submitQuickAdd(box) {
+  const inp = box.querySelector('input.add');
+  const title = inp.value.trim();
+  if (!title) {
+    inp.focus();
+    toast('Typ eerst een titel.');
+    return;
+  }
+  const opts = quickAddOptions(box);
+  resetQuickAdd(box); // before saving: the save redraws the page, and the draft must not come back
+  inp.focus();
+  switch (inp.dataset.add) {
+    case 'project': {
+      const t = S.newTodo({ title, projectId: inp.dataset.project, category: inp.dataset.category, ...opts });
+      S.upsert('todos', t);
+      if (S.weekStatus(t).in) toast('Toegevoegd, en staat in je week');
+      else if (t.assignees[0] && S.weekStatus(t, t.assignees[0]).in) toast(`Toegevoegd, en staat in de week van ${S.userName(t.assignees[0])}`);
+      break;
+    }
+    case 'list':
+      S.upsert('todos', S.newTodo({ title, listId: inp.dataset.list, ...opts }));
+      break;
+    case 'week': {
+      const l = S.ensureMyList();
+      S.upsert('todos', S.newTodo({ title, listId: l.id, inWeek: mondayOf(todayISO()), ...opts }));
+      toast(`Toegevoegd aan je week (lijst "${l.name}")`);
+      break;
+    }
+  }
 }
 
 app.addEventListener('click', (e) => {
@@ -262,6 +313,9 @@ app.addEventListener('click', (e) => {
     case 'toggle-show-done':
       viewUi.showDone[el.dataset.key] = !viewUi.showDone[el.dataset.key];
       return render();
+    case 'toggle-past-events':
+      viewUi.showPastEvents[el.dataset.key] = !viewUi.showPastEvents[el.dataset.key];
+      return render();
     case 'toggle-show-done-lists':
       viewUi.showDoneLists = !viewUi.showDoneLists;
       return render();
@@ -289,30 +343,25 @@ app.addEventListener('keydown', (e) => {
     if (t) openTodoDialog(t);
     return;
   }
+  const box = e.target.closest('.quickadd');
+  if (box) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      resetQuickAdd(box);
+      e.target.blur();
+    } else if (e.key === 'Enter' && e.target.matches('input:not([type="date"])')) {
+      e.preventDefault();
+      submitQuickAdd(box);
+    }
+    return;
+  }
   const inp = e.target.closest('input[data-add]');
   if (!inp || e.key !== 'Enter') return;
   e.preventDefault();
   const title = inp.value.trim();
   if (!title) return;
   inp.value = '';
-  const opts = quickAddOptions(inp);
   switch (inp.dataset.add) {
-    case 'project': {
-      const t = S.newTodo({ title, projectId: inp.dataset.project, category: inp.dataset.category, ...opts });
-      S.upsert('todos', t);
-      if (S.weekStatus(t).in) toast('Toegevoegd, en staat in je week');
-      else if (opts.dueDate && S.weekStatus(t, t.assignees[0]).in) toast(`Toegevoegd, en staat in de week van ${S.userName(t.assignees[0])}`);
-      break;
-    }
-    case 'list':
-      S.upsert('todos', S.newTodo({ title, listId: inp.dataset.list, ...opts }));
-      break;
-    case 'week': {
-      const l = S.ensureMyList();
-      S.upsert('todos', S.newTodo({ title, listId: l.id, inWeek: mondayOf(todayISO()), ...opts }));
-      toast(`Toegevoegd aan je week (lijst "${l.name}")`);
-      break;
-    }
     case 'material': {
       const p = S.byId('projects', inp.dataset.project);
       if (p) S.upsert('projects', { ...p, materials: [...p.materials, { id: uid(), name: title, qty: '', status: 'nodig' }] });
@@ -332,9 +381,9 @@ document.addEventListener('change', (e) => {
     location.reload();
   }
   if (e.target.matches('[data-qa="date"]')) {
-    const box = e.target.closest('.qa-date');
-    box.querySelector('.qa-date-text').textContent = e.target.value ? fmtDate(e.target.value) : '';
-    box.classList.toggle('set', !!e.target.value);
+    const box = e.target.closest('.quickadd');
+    setQuickAdd(box, readQuickAdd(box));
+    box.querySelector('input.add').focus();
   }
   if (e.target.matches('[data-export-archived]')) viewUi.exportArchived = e.target.checked;
   const matId = e.target.dataset?.matQty;
@@ -351,6 +400,8 @@ document.addEventListener('change', (e) => {
 });
 
 app.addEventListener('input', (e) => {
+  const box = e.target.closest('.quickadd');
+  if (box) refreshQuickAdd(box);
   if (e.target.matches('[data-contact-search]')) {
     viewUi.contactQuery = e.target.value;
     render();

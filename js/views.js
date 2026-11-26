@@ -6,7 +6,7 @@ import {
 } from './ui.js';
 import { linkLabel } from './util.js';
 
-export const ui = { showDone: {}, showDoneLists: false, contactQuery: '', exportArchived: false };
+export const ui = { showDone: {}, showDoneLists: false, showPastEvents: {}, contactQuery: '', exportArchived: false };
 
 export function route() {
   const [name = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -157,14 +157,22 @@ function projectView(id) {
     .join('');
 
   const contacts = S.contactsOf(p);
-  const info = `<div class="info-grid">
-    <section class="panel info"><h2>${icon('calendar')}Data en locaties <span class="count">${p.events.length}</span></h2>
-      ${p.events.length ? `<div class="events">${[...p.events].sort((a, b) => a.date.localeCompare(b.date))
-        .map((ev) => `<button class="event editable" data-action="edit-event" data-eid="${esc(ev.id)}">
+  // dates whose (end) date has passed disappear; they stay in the data and can be shown again
+  const today = todayISO();
+  const sortedEvents = [...p.events].sort((a, b) => a.date.localeCompare(b.date));
+  const upcoming = sortedEvents.filter((ev) => (ev.endDate || ev.date) >= today);
+  const past = sortedEvents.filter((ev) => (ev.endDate || ev.date) < today);
+  const showPast = ui.showPastEvents[id];
+  const eventButton = (ev, isPast) => `<button class="event editable${isPast ? ' past' : ''}" data-action="edit-event" data-eid="${esc(ev.id)}">
           <span class="event-date">${esc(eventDateText(ev))}</span>
           <span class="event-text">${esc(ev.label || 'Activiteit')}</span>
-          ${ev.location ? `<span class="event-loc">${icon('pin')}${esc(ev.location)}</span>` : ''}</button>`).join('')}</div>` : empty('Nog geen data.')}
+          ${ev.location ? `<span class="event-loc">${icon('pin')}${esc(ev.location)}</span>` : ''}</button>`;
+  const info = `<div class="info-grid">
+    <section class="panel info"><h2>${icon('calendar')}Data en locaties <span class="count">${upcoming.length}</span></h2>
+      ${upcoming.length ? `<div class="events">${upcoming.map((ev) => eventButton(ev, false)).join('')}</div>` : empty(past.length ? 'Geen komende data.' : 'Nog geen data.')}
+      ${showPast && past.length ? `<div class="events">${past.map((ev) => eventButton(ev, true)).join('')}</div>` : ''}
       ${p.archived ? '' : `<button class="linkbtn" data-action="add-event" data-id="${esc(id)}">+ Datum toevoegen</button>`}
+      ${past.length ? `<button class="linkbtn muted-link" data-action="toggle-past-events" data-key="${esc(id)}">${showPast ? 'Verberg' : 'Toon'} voorbije data (${past.length})</button>` : ''}
     </section>
     ${linksPanel(p)}
     <section class="panel info"><h2>${icon('users')}Contactpersonen <span class="count">${contacts.length}</span></h2>
